@@ -113,7 +113,7 @@ def main():
     ap.add_argument("--price", type=float)
     ap.add_argument("--model", help="vosk model dir (enables voice icebreaker)")
     ap.add_argument("--audio-prep", help="local file to play during prep (your own track)")
-    ap.add_argument("--audio-drop", help="local file to play at the drop (your own track)")
+    ap.add_argument("--audio-drop", default="techno.mp3", help="file played at the drop (bundled original; override with your own)")
     ap.add_argument("--skip-pay", action="store_true", help="skip QR + balance wait (dry run)")
     a = ap.parse_args()
 
