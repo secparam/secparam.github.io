@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCU Gunboat Diplomat</title>
+<style>
+  :root{ --g:#39ff8a; --gd:#0c3; --bg:#02070a; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ height:100%; background:var(--bg); overflow:hidden; }
+  body{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    color:var(--g); display:flex; align-items:center; justify-content:center;
+    text-shadow:0 0 6px rgba(57,255,138,.55); letter-spacing:.5px;
+  }
+  /* CRT scanlines + flicker */
+  .crt::after{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:50;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.28) 2px 4px);
+    mix-blend-mode:multiply;
+  }
+  .crt::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:49;
+    background:radial-gradient(ellipse at center,rgba(57,255,138,.05),rgba(0,0,0,.55) 110%);
+    animation:flick 6s infinite steps(60);
+  }
+  @keyframes flick{ 0%,97%{opacity:1} 98%{opacity:.78} 99%{opacity:.9} 100%{opacity:1} }
+
+  #screen{ width:min(760px,92vw); height:min(560px,88vh); position:relative; }
+  #log{ white-space:pre-wrap; font-size:15px; line-height:1.5; }
+  .dim{ color:var(--gd); }
+  .warn{ color:#ffd23f; text-shadow:0 0 6px rgba(255,210,63,.5); }
+
+  /* burn-up recap: glyph tiles that ignite then dissolve upward */
+  #burn{ position:absolute; inset:0; display:none; }
+  .tile{
+    position:absolute; font-size:22px; color:var(--g);
+    animation:ember var(--d) ease-in forwards; opacity:0;
+  }
+  @keyframes ember{
+    0%{ opacity:0; transform:translateY(0) scale(1); filter:brightness(2); }
+    12%{ opacity:1; color:#fff; }
+    45%{ color:#ffd23f; }
+    100%{ opacity:0; transform:translateY(-120px) scale(.6) rotate(8deg); color:#ff5a3c; filter:blur(2px); }
+  }
+
+  /* final banner */
+  #banner{ position:absolute; inset:0; display:none; flex-direction:column;
+           align-items:center; justify-content:center; text-align:center; gap:14px; }
+  #banner h1{ font-size:clamp(26px,6vw,52px); font-weight:700; letter-spacing:3px;
+              animation:rise .9s ease-out both; }
+  #banner .sub{ font-size:14px; color:var(--gd); letter-spacing:4px; animation:rise 1.1s ease-out both; }
+  .rule{ width:60%; height:1px; background:linear-gradient(90deg,transparent,var(--g),transparent);
+         box-shadow:0 0 10px var(--g); animation:grow 1s ease-out both; }
+  @keyframes rise{ from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:none} }
+  @keyframes grow{ from{opacity:0;transform:scaleX(.2)} to{opacity:1;transform:none} }
+
+  #prompt{ margin-top:10px; font-size:18px; display:none; }
+  #prompt .cur{ animation:blink 1s steps(1) infinite; }
+  @keyframes blink{ 50%{opacity:0} }
+  .keys{ margin-top:18px; font-size:13px; color:var(--gd); display:none; }
+  .keys b{ color:var(--g); }
+  button{ all:unset; cursor:pointer; color:var(--g); border:1px solid var(--gd);
+          padding:6px 16px; margin:0 6px; border-radius:3px; font:inherit; letter-spacing:2px; }
+  button:hover{ background:rgba(57,255,138,.1); box-shadow:0 0 10px rgba(57,255,138,.3); }
+  @media (prefers-reduced-motion:reduce){ *{animation-duration:.01ms!important} }
+</style>
+</head>
+<body class="crt">
+  <div id="screen">
+    <pre id="log"></pre>
+    <div id="burn" aria-hidden="true"></div>
+    <div id="banner">
+      <div class="sub">GENERAL CONTACT UNIT</div>
+      <div class="rule"></div>
+      <h1>GUNBOAT DIPLOMAT</h1>
+      <div class="rule"></div>
+      <div class="sub">:: LIVE :: ACTIVATED ::</div>
+      <div id="prompt">&gt; go<span class="cur">_</span></div>
+      <div class="keys" id="keys">[ <b>Y</b> ] engage &nbsp; [ <b>N</b> ] stand down
+        <div style="margin-top:14px">
+          <button id="y">Y / go</button><button id="n">N</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var log = document.getElementById("log");
+  var burn = document.getElementById("burn");
+  var banner = document.getElementById("banner");
+  var prompt = document.getElementById("prompt");
+  var keys = document.getElementById("keys");
+
+  // Boot lines — themed to the harness, no real content, nothing executed here.
+  var lines = [
+    ["cold boot // substrate check ................ ", "ok"],
+    ["mindstate ................................... ", "nominal"],
+    ["mounting tor circuit ........................ ", "3 hops"],
+    ["vpn tunnel (mullvad) ........................ ", "up"],
+    ["local sherpa ................................ ", "listening"],
+    ["venice uplink ............................... ", "armed"],
+    ["fingerprint channel ......................... ", "verified"],
+    ["effector field ............................. ", "nominal", "warn"]
+  ];
+
+  var i = 0;
+  function typeLine(){
+    if(i >= lines.length){ setTimeout(burnUp, 420); return; }
+    var L = lines[i++];
+    var cls = L[2] === "warn" ? "warn" : "dim";
+    log.innerHTML += L[0] + '<span class="'+cls+'">'+L[1]+'</span>\n';
+    setTimeout(typeLine, 230 + Math.random()*160);
+  }
+
+  // "recap" burn-up: scatter glyphs that ignite and rise away, then reveal banner.
+  function burnUp(){
+    log.style.transition = "opacity .5s"; log.style.opacity = "0";
+    burn.style.display = "block";
+    var glyphs = "01<>/\\|=+*#%ΞΔΣλ:·";
+    var W = burn.clientWidth, H = burn.clientHeight, n = 90;
+    for(var k=0;k<n;k++){
+      var t = document.createElement("span");
+      t.className = "tile";
+      t.textContent = glyphs[(Math.random()*glyphs.length)|0];
+      t.style.left = (Math.random()*W)+"px";
+      t.style.top  = (Math.random()*H)+"px";
+      t.style.setProperty("--d", (0.7+Math.random()*0.9).toFixed(2)+"s");
+      t.style.animationDelay = (Math.random()*0.5).toFixed(2)+"s";
+      burn.appendChild(t);
+    }
+    setTimeout(reveal, 1700);
+  }
+
+  function reveal(){
+    burn.style.display = "none";
+    banner.style.display = "flex";
+    setTimeout(function(){ prompt.style.display = "block"; }, 900);
+    setTimeout(function(){ keys.style.display = "block"; }, 1400);
+  }
+
+  // The prompt is inert: it only shows the command to run the real tool.
+  function engage(){
+    prompt.innerHTML = '&gt; go &nbsp;<span class="dim">— run</span> ' +
+      '<span style="color:var(--g)">python3 harness.py --check</span> ' +
+      '<span class="dim">in your terminal</span>';
+  }
+  document.getElementById("y").addEventListener("click", engage);
+  document.getElementById("n").addEventListener("click", function(){
+    prompt.innerHTML = '&gt; <span class="dim">standing down.</span>';
+  });
+  document.addEventListener("keydown", function(e){
+    if(keys.style.display !== "block") return;
+    if(e.key === "y" || e.key === "Y" || e.key === "Enter") engage();
+    if(e.key === "n" || e.key === "N") document.getElementById("n").click();
+  });
+
+  typeLine();
+})();
+</script>
+</body>
+</html>
