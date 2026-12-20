@@ -53,6 +53,56 @@ class Audio:
         self.proc = None
 
 
+def _say(text):
+    """Optional local TTS via macOS 'say' (offline, on-device). No-op elsewhere."""
+    import shutil
+    if shutil.which("say"):
+        try:
+            subprocess.Popen(["say", text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+
+
+def _center(s, w=46):
+    return "\n".join(line.center(w) for line in s.split("\n"))
+
+
+def clockface(hh, mm, ss):
+    """Small stylized clock: time readout + a sweeping ring marker."""
+    ring = "   .  '  .   "  # 12 slots around an imaginary dial
+    pos = ss % 12
+    dial = "".join("O" if i == pos else "." for i in range(12))
+    t = f"{hh:02d}:{mm:02d}:{ss:02d}"
+    box = (f"{G}      . - - - - - .\n"
+           f"    /   {dial[:6]}   \\\n"
+           f"   |    {G}{t}{G}    |\n"
+           f"    \\   {dial[6:]}   /\n"
+           f"      ' - - - - - '{R}")
+    return _center(box)
+
+
+def doomsday_clock(audio=None, drop=None):
+    """On-screen theater only. ASCII clock -> midnight -> optional rollback -> techno.
+    Touches no device: pure terminal animation + optional local TTS."""
+    for s in range(59, 54, -1):
+        sys.stdout.write(CLEAR + "\n\n"); print(clockface(23, 59, s)); time.sleep(0.18)
+    sys.stdout.write(CLEAR + "\n\n\n")
+    print(_center(f"{AMBER}O N E   M I N U T E   T O   M I D N I G H T{R}"))
+    _say("one minute to midnight. would you like to start rolling back the clock?")
+    try:
+        ans = input(f"\n{G}> roll back the clock? [y]: {R}").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        ans = ""
+    if ans != "y":
+        print(f"{DIM}the clock holds.{R}"); return
+    if audio and drop:
+        audio.play(drop)
+    for m in range(59, -1, -4):
+        sys.stdout.write(CLEAR + "\n\n"); print(clockface(23, m, 0)); time.sleep(0.07)
+    sys.stdout.write(CLEAR + "\n\n\n")
+    print(_center(f"{G}THE CLOCK IS YOURS{R}")); time.sleep(0.6)
+
+
 def banner_lines():
     return [f"{DIM}        GENERAL CONTACT UNIT{R}",
             f"{G}         GUNBOAT  DIPLOMAT{R}",
@@ -144,8 +194,9 @@ def main():
     if go != "execute":
         sys.exit(f"{DIM}stood down.{R}")
 
-    audio.stop(); cue("drop - your techno track"); audio.play(a.audio_drop)
-    morph()
+    audio.stop(); morph()
+    # on-screen finale: doomsday clock -> rollback drops the techno (your own track or the bundled one)
+    doomsday_clock(audio, a.audio_drop)
 
     answer, name, why, path = harness.run(cfg, a.query)
     print(f"{G}{answer}{R}\n\n{DIM}[{name}: {why}]{R}")
