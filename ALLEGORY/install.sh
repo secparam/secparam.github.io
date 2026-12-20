@@ -16,7 +16,7 @@ echo "source: $base"
 echo
 
 echo "[1/2] downloading ..."
-for f in harness.py verify.py SHA256SUMS; do
+for f in harness.py verify.py pay.py SHA256SUMS; do
   curl -fsSL -O "$base/$f"
   echo "  got $f"
 done
