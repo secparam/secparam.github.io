@@ -155,17 +155,40 @@ def wait_for_funds(cfg, tries=60, gap=10):
     return False
 
 
+DEFAULT_QUERY = "In one clear sentence: what makes a zero-knowledge proof zero-knowledge?"
+
+
+def resolve_address(cli):
+    """Address without retyping it: --address, else $ZADDR, else first line of ./address.txt.
+    Never baked into the code - you stage it once, locally."""
+    if cli:
+        return cli
+    env = os.environ.get("ZADDR")
+    if env:
+        return env.strip()
+    try:
+        with open("address.txt") as f:
+            for line in f:
+                if line.strip():
+                    return line.strip()
+    except OSError:
+        pass
+    sys.exit("no address. Set one once:  echo 'u1youraddr...' > address.txt   "
+             "(or export ZADDR=...), then just run: python3 launch.py")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Cinematic launcher for the harness.")
-    ap.add_argument("--address", required=True, help="YOUR ZEC funding address")
-    ap.add_argument("--query", required=True, help="the live query to run at the finale")
+    ap.add_argument("--address", help="YOUR ZEC address (else $ZADDR, else ./address.txt)")
+    ap.add_argument("--query", default=DEFAULT_QUERY, help="the live query to run at the finale")
     ap.add_argument("--usd", type=float, default=100.0)
     ap.add_argument("--price", type=float)
-    ap.add_argument("--model", help="vosk model dir (enables voice icebreaker)")
+    ap.add_argument("--model", help="vosk model dir (enables voice icebreaker; else you type it)")
     ap.add_argument("--audio-prep", help="local file to play during prep (your own track)")
     ap.add_argument("--audio-drop", default="techno.mp3", help="file played at the drop (bundled original; override with your own)")
     ap.add_argument("--skip-pay", action="store_true", help="skip QR + balance wait (dry run)")
     a = ap.parse_args()
+    a.address = resolve_address(a.address)
 
     cfg = harness.load_config(None)
     audio = Audio()
