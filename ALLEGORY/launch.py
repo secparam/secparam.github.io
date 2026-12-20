@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""launch.py - cinematic launcher over the real tools.
+
+Sequence:
+  ADDRESS  -> you paste your funding address (one string)
+  QR       -> pay.py renders the ZEC payment request; you pay + swap
+  WAIT     -> polls your real Venice balance until funds land
+  ICEBREAKER -> voice (offline) or typed; verified against harness.py
+  EXECUTE  -> morph animation, then harness.py answers a live query
+
+This is a front-end. It runs nothing privileged, generates no images, and the
+finale is the text router answering for real. Music is NOT bundled: the --audio-*
+options play YOUR OWN local files (afplay, macOS); supply tracks you may use.
+
+  python3 launch.py --address u1... --query "..." [--model <vosk-dir>]
+                    [--audio-prep faithful.m4a] [--audio-drop techno.m4a]
+"""
+import argparse
+import os
+import random
+import subprocess
+import sys
+import time
+
+import harness
+import pay
+import verify
+import voice
+
+G = "\033[38;5;48m"; DIM = "\033[38;5;29m"; AMBER = "\033[38;5;214m"; R = "\033[0m"
+CLEAR = "\033[2J\033[H"
+
+
+def cue(label):
+    print(f"\n{AMBER}  \u266a CUE: {label}{R}  (play it now)\n")
+
+
+class Audio:
+    """Plays a LOCAL file via afplay. Bundles nothing. No-op if no file / no afplay."""
+    def __init__(self):
+        self.proc = None
+    def play(self, path):
+        self.stop()
+        if path and os.path.exists(path):
+            try:
+                self.proc = subprocess.Popen(["afplay", path],
+                                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                self.proc = None
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+        self.proc = None
+
+
+def banner_lines():
+    return [f"{DIM}        GENERAL CONTACT UNIT{R}",
+            f"{G}         GUNBOAT  DIPLOMAT{R}",
+            f"{DIM}         :: LIVE :: ACTIVATED ::{R}"]
+
+
+def morph(seconds=2.2):
+    """Terminal burn-up: scramble glyphs, then resolve to the banner."""
+    glyphs = "01<>/\\|=+*#%:."
+    rows, target = 7, banner_lines()
+    end = time.time() + seconds
+    while time.time() < end:
+        sys.stdout.write(CLEAR)
+        for _ in range(rows):
+            sys.stdout.write(G + "".join(random.choice(glyphs) for _ in range(38)) + R + "\n")
+        sys.stdout.flush(); time.sleep(0.07)
+    sys.stdout.write(CLEAR + "\n\n")
+    for ln in target:
+        print(ln); time.sleep(0.25)
+    print()
+
+
+def show_qr(address, usd, price):
+    zec = None
+    if usd is not None:
+        p = price or pay.get_price()[0]
+        zec = usd / p
+        print(f"\n{G}{pay.fmt_zec(zec)} ZEC{R}  {DIM}(~${zec*p:,.0f} USD @ ${p:,.2f}/ZEC){R}\n")
+    uri = pay.build_uri(address, zec)
+    print(f"{DIM}{uri}{R}\n")
+    pay.segno.make(uri, error="m").terminal(compact=True)
+    print(f"\n{DIM}scan, confirm address + amount, send. then swap -> USDC -> x402.{R}")
+
+
+def wait_for_funds(cfg, tries=60, gap=10):
+    """Poll a minimal Venice call until it is no longer payment-blocked."""
+    print(f"\n{DIM}waiting for Venice balance (ctrl-c to skip)...{R}")
+    for i in range(tries):
+        meta = {}
+        try:
+            harness.chat(cfg, "venice", [{"role": "user", "content": "ok"}], iso="probe", meta=meta)
+            print(f"{G}  funds detected.{R}")
+            return True
+        except harness.ApiError as e:
+            if e.status != 402:
+                raise
+        except Exception as e:
+            print(f"{DIM}  probe error: {e}{R}")
+        time.sleep(gap)
+    return False
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Cinematic launcher for the harness.")
+    ap.add_argument("--address", required=True, help="YOUR ZEC funding address")
+    ap.add_argument("--query", required=True, help="the live query to run at the finale")
+    ap.add_argument("--usd", type=float, default=100.0)
+    ap.add_argument("--price", type=float)
+    ap.add_argument("--model", help="vosk model dir (enables voice icebreaker)")
+    ap.add_argument("--audio-prep", help="local file to play during prep (your own track)")
+    ap.add_argument("--audio-drop", help="local file to play at the drop (your own track)")
+    ap.add_argument("--skip-pay", action="store_true", help="skip QR + balance wait (dry run)")
+    a = ap.parse_args()
+
+    cfg = harness.load_config(None)
+    audio = Audio()
+
+    sys.stdout.write(CLEAR)
+    print(f"{DIM}cold boot // substrate nominal{R}\n")
+    cue("O Come All Ye Faithful - Mormon Tabernacle Choir")
+    audio.play(a.audio_prep)
+
+    if not a.skip_pay:
+        show_qr(a.address, a.usd, a.price)
+        if not wait_for_funds(cfg):
+            print(f"{AMBER}  no funds yet; continuing to auth anyway.{R}")
+
+    print(f"\n{DIM}authorize with the icebreaker:{R}")
+    words = voice.get_icebreaker(a.model)
+    ok, msg = verify.compare("harness.py", words)
+    if not ok:
+        sys.exit(f"{AMBER}icebreaker did not match - not executing.{R}\n{msg}")
+    print(f"{G}  icebreaker verified.{R}")
+
+    try:
+        go = input(f"\n{G}> EXECUTE? type 'execute': {R}").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        go = ""
+    if go != "execute":
+        sys.exit(f"{DIM}stood down.{R}")
+
+    audio.stop(); cue("drop - your techno track"); audio.play(a.audio_drop)
+    morph()
+
+    answer, name, why, path = harness.run(cfg, a.query)
+    print(f"{G}{answer}{R}\n\n{DIM}[{name}: {why}]{R}")
+    audio.stop()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\ninterrupted.")
