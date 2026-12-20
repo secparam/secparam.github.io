@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GCU Gunboat Diplomat</title>
+<style>
+  :root{ --g:#39ff8a; --gd:#0c3; --bg:#02070a; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ min-height:100%; background:var(--bg); }
+  body{
+    font-family:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+    color:var(--g); text-shadow:0 0 6px rgba(57,255,138,.55); letter-spacing:.5px;
+    min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .crt::after{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:50;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.28) 2px 4px);
+    mix-blend-mode:multiply;
+  }
+  #screen{ width:min(760px,94vw); position:relative; }
+  #log{ white-space:pre-wrap; font-size:15px; line-height:1.5; min-height:260px; }
+  .dim{ color:var(--gd); } .warn{ color:#ffd23f; text-shadow:0 0 6px rgba(255,210,63,.5); }
+  #burn{ position:absolute; inset:0; display:none; }
+  .tile{ position:absolute; font-size:22px; color:var(--g); animation:ember var(--d) ease-in forwards; opacity:0; }
+  @keyframes ember{ 0%{opacity:0;transform:translateY(0) scale(1);filter:brightness(2)} 12%{opacity:1;color:#fff}
+    45%{color:#ffd23f} 100%{opacity:0;transform:translateY(-120px) scale(.6) rotate(8deg);color:#ff5a3c;filter:blur(2px)} }
+  #banner{ display:none; flex-direction:column; align-items:center; text-align:center; gap:12px; }
+  #banner .sub{ font-size:13px; color:var(--gd); letter-spacing:4px; }
+  #banner h1{ font-size:clamp(24px,6vw,48px); font-weight:700; letter-spacing:3px; }
+  .rule{ width:60%; height:1px; background:linear-gradient(90deg,transparent,var(--g),transparent); box-shadow:0 0 10px var(--g); }
+  #cmds{ display:none; margin-top:26px; width:100%; }
+  #cmds h2{ font-size:12px; color:var(--gd); letter-spacing:3px; margin:18px 0 6px; font-weight:400; }
+  pre.box{ border:1px solid var(--gd); border-radius:4px; padding:12px 14px; font-size:13px; line-height:1.6;
+           overflow-x:auto; background:rgba(57,255,138,.03); white-space:pre; }
+  .cur{ animation:blink 1s steps(1) infinite; } @keyframes blink{ 50%{opacity:0} }
+  @media (prefers-reduced-motion:reduce){ *{animation-duration:.01ms!important} }
+</style>
+</head>
+<body class="crt">
+  <div id="screen">
+    <pre id="log"></pre>
+    <div id="burn" aria-hidden="true"></div>
+    <div id="banner">
+      <div class="sub">GENERAL CONTACT UNIT</div><div class="rule"></div>
+      <h1>GUNBOAT DIPLOMAT</h1>
+      <div class="rule"></div><div class="sub">:: LIVE :: ACTIVATED ::</div>
+      <div style="margin-top:8px">&gt; go<span class="cur">_</span></div>
+    </div>
+
+    <div id="cmds">
+      <h2>// QUICK — fetch &amp; verify, then read it before running</h2>
+<pre class="box">curl -fsSL -O https://secparam.com/allegory/install.sh
+less install.sh        # read it first
+sh install.sh          # downloads + checks harness.py and verify.py</pre>
+
+      <h2>// MANUAL — the same, step by step</h2>
+<pre class="box">curl -fsSL -O https://secparam.com/allegory/harness.py \
+            -O https://secparam.com/allegory/verify.py \
+            -O https://secparam.com/allegory/SHA256SUMS
+shasum -a 256 -c SHA256SUMS
+python3 verify.py check harness.py     # read in the 24 words
+python3 harness.py --check</pre>
+
+      <h2>// NOTE</h2>
+      <pre class="box dim">Nothing here needs sudo or touches system settings.
+The 24-word fingerprint is the real check - it reaches you
+on a different channel than these files do.</pre>
+    </div>
+  </div>
+
+<script>
+(function(){
+  "use strict";
+  var log=document.getElementById("log"), burn=document.getElementById("burn"),
+      banner=document.getElementById("banner"), cmds=document.getElementById("cmds");
+  var lines=[
+    ["cold boot // substrate check ...... ","ok"],["mindstate ......................... ","nominal"],
+    ["mounting tor circuit .............. ","3 hops"],["vpn tunnel (mullvad) .............. ","up"],
+    ["local sherpa ...................... ","listening"],["venice uplink ..................... ","armed"],
+    ["fingerprint channel ............... ","verified"],["effector field ................... ","nominal","warn"]
+  ];
+  var i=0;
+  function type(){
+    if(i>=lines.length){ setTimeout(burnUp,380); return; }
+    var L=lines[i++], c=L[2]==="warn"?"warn":"dim";
+    log.innerHTML+=L[0]+'<span class="'+c+'">'+L[1]+'</span>\n';
+    setTimeout(type,200+Math.random()*150);
+  }
+  function burnUp(){
+    log.style.transition="opacity .5s"; log.style.opacity="0"; burn.style.display="block";
+    var g="01<>/\\|=+*#%ΞΔΣλ:·", W=burn.clientWidth||600, H=burn.clientHeight||260;
+    for(var k=0;k<80;k++){ var t=document.createElement("span"); t.className="tile";
+      t.textContent=g[(Math.random()*g.length)|0]; t.style.left=(Math.random()*W)+"px";
+      t.style.top=(Math.random()*H)+"px"; t.style.setProperty("--d",(0.7+Math.random()*0.9).toFixed(2)+"s");
+      t.style.animationDelay=(Math.random()*0.5).toFixed(2)+"s"; burn.appendChild(t); }
+    setTimeout(reveal,1650);
+  }
+  function reveal(){
+    burn.style.display="none"; log.style.display="none";
+    banner.style.display="flex"; banner.parentNode.style && (document.body.style.alignItems="flex-start");
+    setTimeout(function(){ cmds.style.display="block"; },700);
+  }
+  type();
+})();
+</script>
+</body>
+</html>
